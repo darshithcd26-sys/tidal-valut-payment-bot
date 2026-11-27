@@ -13,14 +13,14 @@ const {
 
 // ---------- Config ----------
 const TOKEN = process.env.DISCORD_TOKEN;
-const CLIENT_ID = process.env.DISCORD_CLIENT_ID;
+const GUILD_ID = process.env.GUILD_ID;          // your server ID
 const UPI_ID = process.env.UPI_ID;
 const OWNER_ID = process.env.OWNER_ID;
 const PORT = process.env.PORT || 3000;
 
-if (!TOKEN) { console.error('Missing DISCORD_TOKEN'); process.exit(1); }
-if (!UPI_ID) { console.error('Missing UPI_ID'); process.exit(1); }
-if (!OWNER_ID) { console.warn('Missing OWNER_ID — screenshots will not ping anyone'); }
+if (!TOKEN) { console.error('❌ Missing DISCORD_TOKEN'); process.exit(1); }
+if (!UPI_ID) { console.error('❌ Missing UPI_ID'); process.exit(1); }
+if (!GUILD_ID) { console.warn('⚠️ Missing GUILD_ID — commands will register globally (slow)'); }
 
 // Plan definitions (edit here)
 const PLANS = {
@@ -34,20 +34,36 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 client.once('ready', async () => {
   console.log(`✅ Logged in as ${client.user.tag}`);
+  console.log(`📡 Serving ${client.guilds.cache.size} guild(s)`);
 
   try {
     const plansCmd = new SlashCommandBuilder()
       .setName('plans')
       .setDescription('View payment plans and pay via UPI');
 
-    await client.application.commands.create(plansCmd);
-    console.log('✅ Registered /plans command');
+    if (GUILD_ID) {
+      // Guild command: instant availability in that server
+      await client.application.commands.create(plansCmd, GUILD_ID);
+      console.log(`✅ Registered /plans in guild ${GUILD_ID}`);
+    } else {
+      // Global command: can take up to 1 hour to appear
+      await client.application.commands.create(plansCmd);
+      console.log('✅ Registered /plans globally (may take up to 1h)');
+    }
   } catch (err) {
-    console.error('Failed to register commands:', err);
+    console.error('❌ Failed to register commands:', err);
   }
 });
 
 client.on('interactionCreate', async (interaction) => {
+  // Debug: log every interaction so you can confirm delivery
+  if (interaction.isChatInputCommand()) {
+    console.log(`📥 Command received: /${interaction.commandName} from ${interaction.user.tag}`);
+  }
+  if (interaction.isStringSelectMenu()) {
+    console.log(`📥 Select received: ${interaction.customId} = ${interaction.values[0]} from ${interaction.user.tag}`);
+  }
+
   try {
     // 1) /plans -> show select menu
     if (interaction.isChatInputCommand() && interaction.commandName === 'plans') {
@@ -77,7 +93,9 @@ client.on('interactionCreate', async (interaction) => {
     if (interaction.isStringSelectMenu() && interaction.customId === 'select_plan') {
       const planKey = interaction.values[0];
       const plan = PLANS[planKey];
-      if (!plan) return interaction.update({ content: 'Unknown plan.', embeds: [], components: [] });
+      if (!plan) {
+        return interaction.update({ content: 'Unknown plan.', embeds: [], components: [] });
+      }
 
       const ownerMention = OWNER_ID ? `<@${OWNER_ID}>` : 'the server owner';
 
@@ -107,15 +125,18 @@ client.on('interactionCreate', async (interaction) => {
       return;
     }
   } catch (err) {
-    console.error('Interaction error:', err);
+    console.error('❌ Interaction error:', err);
     if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
-      interaction.reply({ content: 'Something went wrong. Try again.', flags: MessageFlags.Ephemeral }).catch(() => {});
+      interaction.reply({
+        content: 'Something went wrong. Try again.',
+        flags: MessageFlags.Ephemeral
+      }).catch(() => {});
     }
   }
 });
 
 client.login(TOKEN).catch(err => {
-  console.error('Login failed:', err);
+  console.error('❌ Login failed:', err);
   process.exit(1);
 });
 
