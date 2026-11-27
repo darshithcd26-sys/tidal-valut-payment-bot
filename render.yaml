@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: upi-payment-bot
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node index.js
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: UPI_ID
+        sync: false
+      - key: OWNER_ID
+        sync: false
